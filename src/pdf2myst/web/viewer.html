@@ -3,40 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radial Fidelity Viewer</title>
+<title>PDF2MarkDown Viewer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,300..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <style>
-  /* The Stacks / Arcadia Science design tokens */
+  /* design tokens */
   :root{
-    --font-sans:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    --font-serif:"Newsreader",Georgia,"Times New Roman",serif;
-    --font-mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-    --paper:#f5f2ec; --surface:#ffffff; --surface-2:#faf7f0;
-    --ink:#222222; --ink-2:#55525b; --ink-3:#74717a;
-    --line:#e2dccf; --line-2:#efe9dd; --sand-500:#cabea7;
-    --accent:#015692; --primary:#c6e274; --primary-ink:#222222; --pistachio-800:#6f921e;
+    --font-sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+    --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --paper:#f6f7f9; --surface:#ffffff; --surface-2:#f9fafb;
+    --ink:#1f2328; --ink-2:#4b5563; --ink-3:#6b7280;
+    --line:#e3e6ea; --line-2:#eef0f3; --line-strong:#c4cad3;
+    --accent:#1d4ed8; --primary:#dbe6ff; --primary-ink:#1e3a8a; --accent-strong:#2563eb;
     --ok:#54790d; --ok-bg:#eef4da; --ok-line:#dbebab;
     --warn:#b75501; --warn-bg:#fbeeb1; --warn-line:#f0dca0;
     --err:#c02d2e; --err-bg:#fdecea; --err-line:#f4c7c2;
-    --gray:#74717a; --gray-bg:#f2ebdd; --gray-line:#e2dccf;
+    --gray:#6b7280; --gray-bg:#f1f3f5; --gray-line:#e3e6ea;
     --info:#015692; --info-bg:#e6f0f8; --info-line:#c5dbee;
     --radius:8px;
     --shadow:0 1px 2px rgba(34,32,26,.05), 0 3px 12px rgba(34,32,26,.06);
   }
   @media (prefers-color-scheme:dark){
     :root:not([data-theme="light"]){
-      --paper:#15181a; --surface:#1d2124; --surface-2:#191c1f;
-      --ink:#f5f2ec; --ink-2:#c9c4bb; --ink-3:#9a958c;
-      --line:#2c2f33; --line-2:#25282b; --sand-500:#4a4740;
-      --accent:#7fb2e0; --primary:#c6e274; --primary-ink:#1a1c14; --pistachio-800:#a6cf57;
+      --paper:#14161a; --surface:#1b1e23; --surface-2:#181a1f;
+      --ink:#eef0f3; --ink-2:#c3c8d0; --ink-3:#959ca8;
+      --line:#2b2f36; --line-2:#23272d; --line-strong:#454b55;
+      --accent:#8fb4ff; --primary:#22345e; --primary-ink:#dbe6ff; --accent-strong:#8fb4ff;
       --ok:#a6cf57; --ok-bg:#1e2914; --ok-line:#33421d;
       --warn:#e0a24a; --warn-bg:#2a2110; --warn-line:#3f3016;
       --err:#e8807a; --err-bg:#2a1513; --err-line:#3f1f1c;
-      --gray:#9a958c; --gray-bg:#24272a; --gray-line:#31353a;
+      --gray:#959ca8; --gray-bg:#23272d; --gray-line:#31363d;
       --info:#7fb2e0; --info-bg:#152230; --info-line:#203448;
       --shadow:0 1px 2px rgba(0,0,0,.35), 0 6px 20px rgba(0,0,0,.4);
     }
@@ -51,7 +51,9 @@
   .navbar{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--line)}
   .navbar-inner{max-width:1500px;margin:0 auto;height:60px;padding:0 20px;display:flex;align-items:center;gap:16px}
   .brand{display:inline-flex;align-items:center;color:var(--ink);line-height:0}
-  .brand svg{height:28px;width:auto}
+  .brand{gap:8px;text-decoration:none}
+  .brand svg{height:24px;width:auto}
+  .wordmark{font-weight:650;font-size:16px;letter-spacing:-.01em;line-height:1}
   .navtag{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);border-left:1px solid var(--line);padding-left:14px}
   .navright{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-3);font-family:var(--font-mono)}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--gray);display:inline-block}
@@ -65,8 +67,8 @@
   .strip{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity}
   .thumb{flex:0 0 128px;scroll-snap-align:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
     box-shadow:var(--shadow);padding:8px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:8px;transition:border-color .15s, transform .15s}
-  .thumb:hover{transform:translateY(-1px);border-color:var(--sand-500)}
-  .thumb[aria-current="true"]{border-color:var(--pistachio-800);outline:2px solid var(--primary);outline-offset:0}
+  .thumb:hover{transform:translateY(-1px);border-color:var(--line-strong)}
+  .thumb[aria-current="true"]{border-color:var(--accent-strong);outline:2px solid var(--primary);outline-offset:0}
   .thumb .img{aspect-ratio:8.5/11;background:var(--surface-2) center top/cover no-repeat;border:1px solid var(--line-2);border-radius:4px}
   .thumb .t{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
   .thumb .meta{display:flex;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
@@ -74,8 +76,8 @@
   .score.hi{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
   .score.mid{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
   .score.lo{background:var(--err-bg);color:var(--err);border-color:var(--err-line)}
-  .thumb.add{border-style:dashed;border-color:var(--sand-500);box-shadow:none;background:var(--surface-2);justify-content:center;align-items:center;color:var(--ink-2)}
-  .thumb.add .plus{font-size:30px;line-height:1;color:var(--pistachio-800);font-weight:300}
+  .thumb.add{border-style:dashed;border-color:var(--line-strong);box-shadow:none;background:var(--surface-2);justify-content:center;align-items:center;color:var(--ink-2)}
+  .thumb.add .plus{font-size:30px;line-height:1;color:var(--accent-strong);font-weight:300}
   .thumb.add .t{text-align:center;min-height:auto}
 
   /* panes */
@@ -94,12 +96,12 @@
   iframe.pdf{width:100%;height:100%;border:0;display:block;background:#525659}
   .empty{height:100%;display:grid;place-items:center;color:var(--ink-3);text-align:center;padding:30px}
   .drop-overlay{position:absolute;inset:46px 0 0 0;display:none;place-items:center;z-index:5;
-    background:color-mix(in srgb, var(--ok-bg) 88%, transparent);border:2px dashed var(--pistachio-800);border-radius:0 0 var(--radius) var(--radius)}
+    background:color-mix(in srgb, var(--ok-bg) 88%, transparent);border:2px dashed var(--accent-strong);border-radius:0 0 var(--radius) var(--radius)}
   .drop-overlay.show{display:grid}
   .drop-overlay div{font-family:var(--font-serif);font-size:24px;color:var(--ink)}
   .drop-overlay small{display:block;font-family:var(--font-sans);font-size:13px;color:var(--ink-2);margin-top:6px}
 
-  /* rendered article (The Stacks reading style) */
+  /* rendered article */
   article.myst{max-width:72ch;margin:0 auto;padding:28px 30px 60px;font-family:var(--font-serif);font-size:17.5px;line-height:1.6;color:var(--ink)}
   article.myst .kicker{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
   article.myst h1.title{font-family:var(--font-serif);font-weight:500;font-size:32px;line-height:1.15;letter-spacing:-.01em;margin:8px 0 6px}
@@ -109,9 +111,9 @@
   article.myst .affs{font-family:var(--font-sans);font-size:12.5px;color:var(--ink-3);margin:0 0 12px;padding:0;list-style:none}
   article.myst .tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 18px}
   article.myst .tag{font-family:var(--font-sans);font-size:12px;background:var(--gray-bg);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--ink-2)}
-  article.myst .purpose{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:var(--radius);padding:12px 16px;margin:16px 0 22px}
-  article.myst .purpose h2{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:0 0 4px;font-weight:500}
-  article.myst .purpose p{margin:.4em 0;font-size:16.5px}
+  article.myst .abstract{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:var(--radius);padding:12px 16px;margin:16px 0 22px}
+  article.myst .abstract h2{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:0 0 4px;font-weight:500}
+  article.myst .abstract p{margin:.4em 0;font-size:16.5px}
   article.myst h2,article.myst h3,article.myst h4,article.myst h5{font-family:var(--font-sans);font-weight:600;line-height:1.25;margin:1.6em 0 .5em}
   article.myst h2{font-size:22px} article.myst h3{font-size:18px} article.myst h4,article.myst h5{font-size:16px}
   article.myst p{margin:.7em 0}
@@ -149,7 +151,7 @@
   .steps{list-style:none;margin:0;padding:0}
   .steps li{display:flex;align-items:center;gap:10px;padding:7px 0;color:var(--ink-3);font-size:14px}
   .steps li .b{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);flex:0 0 18px;display:grid;place-items:center;font-size:11px}
-  .steps li.now{color:var(--ink)} .steps li.now .b{border-color:var(--pistachio-800);border-top-color:transparent;animation:spin .9s linear infinite}
+  .steps li.now{color:var(--ink)} .steps li.now .b{border-color:var(--accent-strong);border-top-color:transparent;animation:spin .9s linear infinite}
   .steps li.done{color:var(--ink-2)} .steps li.done .b{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
   .steps li .tm{margin-left:auto;font-family:var(--font-mono);font-size:11px}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -206,16 +208,17 @@
 </head>
 <body>
 <nav class="navbar"><div class="navbar-inner">
-  <a class="brand" href="https://thestacks.org" target="_blank" rel="noopener" aria-label="The Stacks">
-    <svg xmlns="http://www.w3.org/2000/svg" width="158" height="56" viewBox="0 0 158 56" fill="none" aria-hidden="true"><path d="M26.7426 2.74316H25.2559V53.2564H26.7426V2.74316Z" fill="currentColor"></path><path d="M51.2554 27.2568H0.742188V28.7436H51.2554V27.2568Z" fill="currentColor"></path><path d="M50.885 12.7763L0.373047 41.9395L1.11644 43.227L51.6284 14.0639L50.885 12.7763Z" fill="currentColor"></path><path d="M52 54H0V2H52V54ZM1.48678 52.5133H50.5132V3.48678H1.48678V52.5133Z" fill="currentColor"></path><path d="M66.748 24V6.024H60.868V4.4H74.588V6.024H68.708V24H66.748ZM90.2052 24V4.4H92.1652V24H90.2052ZM77.6332 24V4.4H79.5932V24H77.6332ZM79.1452 14.844V13.22H90.7652V14.844H79.1452ZM96.5278 24V4.4H108.428V6.024H98.4878V13.332H107.588V14.956H98.4878V22.376H108.428V24H96.5278ZM68.288 52.336C66.8507 52.336 65.6 52.0747 64.536 51.552C63.4907 51.0293 62.688 50.3013 62.128 49.368C61.568 48.416 61.288 47.3333 61.288 46.12H63.332C63.332 46.9413 63.5187 47.6973 63.892 48.388C64.2653 49.0787 64.816 49.6387 65.544 50.068C66.272 50.4787 67.1867 50.684 68.288 50.684C69.2587 50.684 70.0707 50.5253 70.724 50.208C71.396 49.872 71.9093 49.4333 72.264 48.892C72.6187 48.3507 72.796 47.7347 72.796 47.044C72.796 46.2227 72.6187 45.56 72.264 45.056C71.928 44.552 71.4613 44.1413 70.864 43.824C70.2667 43.5067 69.5853 43.236 68.82 43.012C68.0733 42.7693 67.28 42.508 66.44 42.228C64.928 41.7053 63.8173 41.0613 63.108 40.296C62.3987 39.5307 62.0347 38.5507 62.016 37.356C62.016 36.3293 62.2493 35.424 62.716 34.64C63.2013 33.8373 63.9013 33.212 64.816 32.764C65.7307 32.2973 66.8133 32.064 68.064 32.064C69.2773 32.064 70.332 32.2973 71.228 32.764C72.1427 33.212 72.852 33.8467 73.356 34.668C73.86 35.4707 74.112 36.3947 74.112 37.44H72.096C72.096 36.8427 71.9373 36.264 71.62 35.704C71.3213 35.1253 70.864 34.6587 70.248 34.304C69.6507 33.9307 68.8853 33.744 67.952 33.744C67.1867 33.744 66.5053 33.884 65.908 34.164C65.3293 34.4253 64.872 34.8173 64.536 35.34C64.2 35.844 64.032 36.4413 64.032 37.132C64.032 37.804 64.1813 38.3547 64.48 38.784C64.7787 39.2133 65.1987 39.568 65.74 39.848C66.2813 40.128 66.916 40.3893 67.644 40.632C68.372 40.856 69.184 41.1173 70.08 41.416C70.9947 41.7333 71.8067 42.116 72.516 42.564C73.2253 43.012 73.7853 43.5907 74.196 44.3C74.6067 44.9907 74.812 45.868 74.812 46.932C74.812 47.8467 74.5693 48.724 74.084 49.564C73.6173 50.3853 72.8987 51.0573 71.928 51.58C70.9573 52.084 69.744 52.336 68.288 52.336ZM82.3339 52V34.024H76.4539V32.4H90.1739V34.024H84.2939V52H82.3339ZM89.717 52L96.941 32.4H98.957L106.181 52H104.109L97.949 34.976L91.761 52H89.717ZM93.021 46.708L93.609 45.084H102.261L102.849 46.708H93.021ZM116.576 52.336C114.691 52.336 113.058 51.916 111.676 51.076C110.295 50.2173 109.231 49.032 108.484 47.52C107.738 45.9893 107.364 44.216 107.364 42.2C107.364 40.184 107.738 38.42 108.484 36.908C109.231 35.3773 110.295 34.192 111.676 33.352C113.076 32.4933 114.71 32.064 116.576 32.064C118.779 32.064 120.562 32.5867 121.924 33.632C123.306 34.6587 124.192 36.1147 124.584 38H122.428C122.13 36.7307 121.495 35.7133 120.524 34.948C119.554 34.164 118.238 33.772 116.576 33.772C115.139 33.772 113.879 34.108 112.796 34.78C111.714 35.452 110.874 36.4227 110.276 37.692C109.679 38.9427 109.38 40.4453 109.38 42.2C109.38 43.9547 109.679 45.4667 110.276 46.736C110.874 47.9867 111.714 48.948 112.796 49.62C113.879 50.292 115.139 50.628 116.576 50.628C118.238 50.628 119.544 50.2453 120.496 49.48C121.467 48.7147 122.111 47.7067 122.428 46.456H124.584C124.174 48.304 123.287 49.7507 121.924 50.796C120.58 51.8227 118.798 52.336 116.576 52.336ZM128.137 52V32.4H130.097V41.584L138.581 32.4H141.073L133.765 40.24L141.157 52H138.777L132.365 41.752L130.097 44.16V52H128.137ZM150.155 52.336C148.718 52.336 147.467 52.0747 146.403 51.552C145.358 51.0293 144.555 50.3013 143.995 49.368C143.435 48.416 143.155 47.3333 143.155 46.12H145.199C145.199 46.9413 145.386 47.6973 145.759 48.388C146.133 49.0787 146.683 49.6387 147.411 50.068C148.139 50.4787 149.054 50.684 150.155 50.684C151.126 50.684 151.938 50.5253 152.591 50.208C153.263 49.872 153.777 49.4333 154.131 48.892C154.486 48.3507 154.663 47.7347 154.663 47.044C154.663 46.2227 154.486 45.56 154.131 45.056C153.795 44.552 153.329 44.1413 152.731 43.824C152.134 43.5067 151.453 43.236 150.687 43.012C149.941 42.7693 149.147 42.508 148.307 42.228C146.795 41.7053 145.685 41.0613 144.975 40.296C144.266 39.5307 143.902 38.5507 143.883 37.356C143.883 36.3293 144.117 35.424 144.583 34.64C145.069 33.8373 145.769 33.212 146.683 32.764C147.598 32.2973 148.681 32.064 149.931 32.064C151.145 32.064 152.199 32.2973 153.095 32.764C154.01 33.212 154.719 33.8467 155.223 34.668C155.727 35.4707 155.979 36.3947 155.979 37.44H153.963C153.963 36.8427 153.805 36.264 153.487 35.704C153.189 35.1253 152.731 34.6587 152.115 34.304C151.518 33.9307 150.753 33.744 149.819 33.744C149.054 33.744 148.373 33.884 147.775 34.164C147.197 34.4253 146.739 34.8173 146.403 35.34C146.067 35.844 145.899 36.4413 145.899 37.132C145.899 37.804 146.049 38.3547 146.347 38.784C146.646 39.2133 147.066 39.568 147.607 39.848C148.149 40.128 148.783 40.3893 149.511 40.632C150.239 40.856 151.051 41.1173 151.947 41.416C152.862 41.7333 153.674 42.116 154.383 42.564C155.093 43.012 155.653 43.5907 156.063 44.3C156.474 44.9907 156.679 45.868 156.679 46.932C156.679 47.8467 156.437 48.724 155.951 49.564C155.485 50.3853 154.766 51.0573 153.795 51.58C152.825 52.084 151.611 52.336 150.155 52.336Z" fill="currentColor"></path></svg>
+  <a class="brand" href="https://github.com/alexwade/PDF2MarkDown" target="_blank" rel="noopener" aria-label="PDF2MarkDown on GitHub">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 17v-4l1.75 2 1.75-2v4M14 13v4m-1.5-1.5L14 17l1.5-1.5"/></svg>
+    <span class="wordmark">PDF2MarkDown</span>
   </a>
-  <span class="navtag">Radial · PDF → MyST</span>
+  <span class="navtag">PDF → GROBID → MyST</span>
   <span class="navright"><span class="dot" id="gdot"></span><span id="gstat">GROBID</span></span>
 </div></nav>
 
 <main class="wrap">
   <h1 class="page">Conversion fidelity</h1>
-  <p class="lede">Pick a paper to see the original PDF beside its MyST version, as it would render on The Stacks, and the fidelity report below. Drop any PDF onto the left pane to convert it with GROBID.</p>
+  <p class="lede">Pick a paper to see the original PDF beside its MyST version, rendered from the MyST AST, and the fidelity report below. Drop any PDF onto the left pane to convert it with GROBID.</p>
 
   <div class="strip" id="strip" role="list" aria-label="Converted papers"></div>
   <input type="file" id="picker" accept="application/pdf,.pdf" class="sr">
@@ -374,7 +377,7 @@ function renderArticle(site, slug) {
   const ctx = { slug, refs, footnotes };
   const art = el("article", { class: "myst" });
 
-  art.append(el("div", { class: "kicker", text: "Preprint · converted with radial" }));
+  art.append(el("div", { class: "kicker", text: "Converted from PDF · pdf2myst" }));
   art.append(el("h1", { class: "title", text: fm.title || "(untitled)" }));
   if (fm.subtitle) art.append(el("p", { class: "subtitle", text: fm.subtitle }));
   const affs = fm.affiliations || [];
@@ -404,7 +407,7 @@ function renderArticle(site, slug) {
     art.append(t);
   }
   const abs = fm.parts && fm.parts.abstract && fm.parts.abstract.mdast;
-  if (abs) art.append(el("section", { class: "purpose" }, el("h2", { text: "Purpose" }), node(abs, ctx)));
+  if (abs) art.append(el("section", { class: "abstract" }, el("h2", { text: "Abstract" }), node(abs, ctx)));
 
   art.append(node(site.mdast, ctx));
 
@@ -544,7 +547,7 @@ function renderReport(rep) {
     el("div", { class: "bigscore" }, `${Math.round((rep.score || 0) * 100)}`, el("small", { text: " / 100" })),
     el("div", { class: "tally" }, ["ok", "partial", "fail", "info", "n/a"].filter(s => counts[s]).map(s =>
       el("span", { class: `chip ${CLS[s]}`, text: `${counts[s]} ${LABEL[s]}` }))),
-    el("div", { class: "rmeta", text: `${m.source || ""} · ${m.pages || "?"} pages · GROBID ${m.grobid_version || "?"} · radial ${m.radial_version || ""} · ${m.converted_at || ""} · ${m.options || ""}` })));
+    el("div", { class: "rmeta", text: `${m.source || ""} · ${m.pages || "?"} pages · GROBID ${m.grobid_version || "?"} · pdf2myst ${m.tool_version || ""} · ${m.converted_at || ""} · ${m.options || ""}` })));
   box.append(el("div", { class: "colhead" }, ["Status", "Element", "In PDF", "In output", "Notes"].map(h => el("span", { text: h }))));
   const ul = el("ul", { class: "rows" });
   for (const e of rep.elements) {

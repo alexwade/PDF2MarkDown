@@ -1,4 +1,4 @@
-"""Parse GROBID TEI XML into the radial document model."""
+"""Parse GROBID TEI XML into the pdf2myst document model."""
 
 from __future__ import annotations
 

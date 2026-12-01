@@ -1,4 +1,4 @@
-"""Write a radial Document as a MyST project that `raven pubs create` accepts."""
+"""Write a pdf2myst Document as a MyST project (article.md, references.bib, figures/, myst.yml)."""
 
 from __future__ import annotations
 
@@ -15,22 +15,20 @@ from .model import (
     Cite, Document, Figure, FigureBlock, FootRef, Formula, FormulaBlock, Heading,
     Inline, InlineMath, Link, ListBlock, Paragraph, Styled, Text, XRef, union_on_main_page,
 )
+from .licence import spdx_from_text
 from .pdf import PdfRenderer, is_blank
 
-STACKS_LICENSES = {"CC-BY-4.0", "CC0-1.0"}
 EMAIL_RE = re.compile(r"[\w.+\-]+@[\w\-]+(\.[\w\-]+)+")
 CAPTION_PREFIX_RE = re.compile(
     r"^\s*(?:Supplementary\s+)?(?:Figure|Fig\.?|FIGURE|FIG\.?|Table|TABLE)\s*[A-Z]?\d+[A-Za-z]?\s*[.:|—–-]?\s*")
-PUB_TYPES = ["Dataset", "Idea", "Resource", "Method", "Negative data", "Informative failure",
-             "Observation", "Open question", "Result", "Perspective"]
 
 
 @dataclass
 class WriteOptions:
     equations: str = "image"  # image | latex
     tables: str = "auto"  # auto | image | structured
-    pub_type: str | None = None
-    license: str | None = None  # override; must be a Stacks licence
+    license: str | None = None  # SPDX id override, e.g. CC-BY-4.0
+    pdf_licence_text: str | None = None  # licence statement found in the PDF text (fallback)
     provenance_note: bool = True
     split_subtitle: bool = False
     dpi: int = 200
@@ -258,7 +256,7 @@ class MystWriter:
 
     def figure_md(self, fig: Figure) -> str:
         lab = self.labels[fig.id]
-        # The Stacks/MyST number figures and tables themselves ("Figure 1:"), so drop the
+        # MyST numbers figures and tables themselves ("Figure 1:"), so drop the
         # caption's own "Fig. 1." / "Table 2:" prefix to avoid "Figure 1: Fig. 1. …"
         if fig.caption and isinstance(fig.caption[0], Text):
             fig.caption[0] = Text(CAPTION_PREFIX_RE.sub("", fig.caption[0].text, count=1))
@@ -350,24 +348,20 @@ class MystWriter:
     # -------------------------------------------------------------- front matter
 
     def _license(self) -> str | None:
+        """Licence for the frontmatter: --license, else GROBID's licence text, else a licence
+        statement found in the PDF text. Emitted as an SPDX id; nothing is emitted if none is found."""
         if self.opts.license:
             self.stats.license_emitted = self.opts.license
             return self.opts.license
-        detected = " ".join(filter(None, [self.doc.license_text, self.doc.license_url]))
-        self.stats.license_detected = detected or None
-        d = detected.lower()
-        if re.search(r"cc[- ]?0|creativecommons\.org/publicdomain/zero", d):
-            lic = "CC0-1.0"
-        elif re.search(r"(cc[- ]by[- ]4\.0|creativecommons\.org/licenses/by/4\.0|attribution 4\.0)", d) \
-                and not re.search(r"\b(nc|nd|sa)\b|noncommercial|no ?deriv|sharealike", d):
-            lic = "CC-BY-4.0"
-        else:
-            lic = None
+        grobid = " ".join(filter(None, [self.doc.license_text, self.doc.license_url])) or None
+        source = grobid if spdx_from_text(grobid)[0] else self.opts.pdf_licence_text
+        self.stats.license_detected = source
+        lic, assumed = spdx_from_text(source)
+        if lic and assumed:
+            self.stats.warnings.append(f"licence version not stated ('{source}'); assumed {lic}")
         if lic is None:
-            self.stats.warnings.append(
-                "No Stacks-compatible licence (CC-BY-4.0 / CC0-1.0) detected in the source; "
-                "licence left out of the frontmatter — confirm rights before publishing "
-                f"(detected: {detected[:120] or 'nothing'})")
+            self.stats.warnings.append("no licence statement found in the source; `license` left out "
+                                       "of the frontmatter (set one with --license if you know it)")
         self.stats.license_emitted = lic
         return lic
 
@@ -420,9 +414,7 @@ class MystWriter:
                     e["name"] = af.raw or af.id
                 affs.append(e)
             fm["affiliations"] = affs
-        kws = [k[:255] for k in d.keywords]
-        if self.opts.pub_type:
-            kws = [self.opts.pub_type] + kws
+        kws = list(d.keywords)
         if kws:
             fm["keywords"] = list(dict.fromkeys(kws))
         lic = self._license()
@@ -479,10 +471,11 @@ class MystWriter:
             fm = self.frontmatter()
             body: list[str] = []
             if self.opts.provenance_note:
-                src = f"[{self.doc.doi}](https://doi.org/{self.doc.doi})" if self.doc.doi else f"`{self.pdf_path.name}`"
+                # plain text, not a doi.org link: mystmd would turn that into a citation and fetch it
+                src = f"doi:{self.doc.doi}" if self.doc.doi else f"`{self.pdf_path.name}`"
                 body.append(":::{note} About this version\n"
                             f"Converted from the PDF of {src} with GROBID {self.doc.grobid_version or ''} "
-                            f"and radial {__version__}. Equations{' are images' if self.opts.equations == 'image' else ' were reconstructed as LaTeX'}"
+                            f"and pdf2myst {__version__}. Equations{' are images' if self.opts.equations == 'image' else ' were reconstructed as LaTeX'}"
                             " and may need review.\n:::")
             body += self.blocks_md(self.doc.body)
             leftover = [f for fid, f in self.doc.figures.items() if fid not in self.placed]
@@ -510,7 +503,7 @@ class MystWriter:
                 "site": {"template": "article-theme"},
             }
             (self.out / "myst.yml").write_text(
-                "# Generated by radial. Preview: myst start    Stacks dry run: raven pubs create . --page article.md --dry-run\n"
+                "# Generated by pdf2myst. Preview: myst start    Build: myst build --site\n"
                 + yaml.safe_dump(myst_yml, sort_keys=False, allow_unicode=True), encoding="utf-8")
         finally:
             self.renderer.close()

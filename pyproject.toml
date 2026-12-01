@@ -3,9 +3,9 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "radial"
-version = "0.2.0"
-description = "PDF → GROBID → MyST Markdown for The Stacks, with a per-element fidelity report"
+name = "pdf2myst"
+version = "0.3.0"
+description = "Convert PDFs to MyST Markdown with GROBID, and measure conversion fidelity element by element"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -24,10 +24,10 @@ dependencies = [
 test = ["pytest>=8"]
 
 [project.scripts]
-radial = "radial.cli:main"
+pdf2myst = "pdf2myst.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-radial = ["web/*"]
+pdf2myst = ["web/*"]

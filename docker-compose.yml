@@ -1,7 +1,7 @@
-# GROBID (PDF → TEI) + the radial converter.
+# GROBID (PDF → TEI) + the pdf2myst converter.
 #
 #   docker compose up -d grobid                       # start GROBID, wait for "healthy"
-#   docker compose run --rm radial convert papers/ -o out
+#   docker compose run --rm pdf2myst convert papers/ -o out
 #
 # GROBID 0.9.x needs ~4 GB of RAM for its CRF models: give Docker Desktop at least 6–8 GB
 # (Settings → Resources → Memory) or the container is killed at start-up (exit 137).
@@ -22,9 +22,9 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  radial:
+  pdf2myst:
     build: .
-    image: radial:0.2.0
+    image: pdf2myst:0.3.0
     profiles: ["cli"]          # not started by `up`; use `docker compose run`
     depends_on:
       grobid:

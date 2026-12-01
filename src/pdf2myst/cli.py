@@ -1,4 +1,4 @@
-"""radial command line: convert PDFs to Stacks-ready MyST and report conversion fidelity."""
+"""pdf2myst command line: convert PDFs to MyST Markdown and report conversion fidelity."""
 
 from __future__ import annotations
 
@@ -12,16 +12,17 @@ from pathlib import Path
 from . import __version__
 from .fidelity import ICON, FidelityChecker, now, write_reports
 from .grobid import DEFAULT_URL, GrobidError, process_fulltext, wait_until_alive
-from .myst import PUB_TYPES, MystWriter, WriteOptions, slugify
+from .licence import find_licence
+from .myst import MystWriter, WriteOptions, slugify
 from .pdf import PdfProbe
 from .tei import parse_tei
-from .validate import myst_build, raven_dry_run
+from .validate import myst_build
 
 
 def default_args(**overrides) -> argparse.Namespace:
     """Options for programmatic use (e.g. the web viewer), matching the CLI defaults."""
     ns = argparse.Namespace(grobid_url=os.environ.get("GROBID_URL", DEFAULT_URL), equations="image",
-                            tables="auto", pub_type=None, license=None, split_subtitle=False,
+                            tables="auto", license=None, split_subtitle=False,
                             no_consolidate=False, no_provenance_note=False, validate=["myst"],
                             reuse_tei=False, dpi=200)
     for k, v in overrides.items():
@@ -33,7 +34,7 @@ def convert_one(pdf: Path, out_root: Path, args, grobid_version: str | None, pro
     step = progress or (lambda stage: None)
     slug = slugify(pdf.stem)
     paper_dir = out_root / slug
-    pub_dir = paper_dir / "publication"
+    pub_dir = paper_dir / "myst"
     if pub_dir.exists():
         shutil.rmtree(pub_dir)
     paper_dir.mkdir(parents=True, exist_ok=True)
@@ -53,8 +54,10 @@ def convert_one(pdf: Path, out_root: Path, args, grobid_version: str | None, pro
     step("myst")
     doc = parse_tei(tei)
     doc.grobid_version = doc.grobid_version or grobid_version
-    opts = WriteOptions(equations=args.equations, tables=args.tables, pub_type=args.pub_type,
-                        license=args.license, provenance_note=not args.no_provenance_note,
+    probe = PdfProbe.load(pdf)  # independent read of the PDF text layer (licence fallback + fidelity)
+    opts = WriteOptions(equations=args.equations, tables=args.tables, license=args.license,
+                        pdf_licence_text=find_licence(probe.front_text(2)),
+                        provenance_note=not args.no_provenance_note,
                         split_subtitle=args.split_subtitle, dpi=args.dpi)
     writer = MystWriter(doc, pdf, pub_dir, opts)
     writer.write()
@@ -63,16 +66,13 @@ def convert_one(pdf: Path, out_root: Path, args, grobid_version: str | None, pro
     validation = {}
     if "myst" in args.validate:
         validation["mystmd build"] = myst_build(pub_dir)
-    if "raven" in args.validate:
-        validation["raven dry run"] = raven_dry_run(pub_dir)
 
     step("fidelity")
-    probe = PdfProbe.load(pdf)
     elements = FidelityChecker(doc, writer.stats, probe, pub_dir).run(validation)
     meta = {
         "source": pdf.name, "title": doc.title, "pages": probe.n_pages, "converted_at": now(),
-        "grobid_version": doc.grobid_version, "radial_version": __version__,
-        "publication": str(pub_dir.relative_to(out_root.parent) if out_root.parent in pub_dir.parents else pub_dir),
+        "grobid_version": doc.grobid_version, "tool_version": __version__,
+        "myst_project": str(pub_dir.relative_to(out_root.parent) if out_root.parent in pub_dir.parents else pub_dir),
         "options": f"equations={opts.equations}, tables={opts.tables}, consolidate={'off' if args.no_consolidate else 'on'}",
     }
     report = write_reports(elements, paper_dir, meta, writer.stats.warnings)
@@ -90,17 +90,17 @@ def write_index(out_root: Path, reports: list[dict]) -> None:
         rows.append(f"| [{r['meta']['title'] or r['slug']}]({r['slug']}/fidelity.md) | {100 * r['score']:.0f} | "
                     + " | ".join(by.get(n, "") for n in names) + " |")
     (out_root / "index.md").write_text(
-        "# radial conversion summary\n\n✅ ok · ⚠️ partial · ❌ fail · ➖ n/a · ℹ️ info\n\n"
+        "# pdf2myst conversion summary\n\n✅ ok · ⚠️ partial · ❌ fail · ➖ n/a · ℹ️ info\n\n"
         + "\n".join([head, sep] + rows) + "\n", encoding="utf-8")
     (out_root / "index.json").write_text(json.dumps(reports, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="radial", description=__doc__)
-    ap.add_argument("--version", action="version", version=f"radial {__version__}")
+    ap = argparse.ArgumentParser(prog="pdf2myst", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"pdf2myst {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    c = sub.add_parser("convert", help="convert PDFs to MyST publications + fidelity reports")
+    c = sub.add_parser("convert", help="convert PDFs to MyST projects + fidelity reports")
     c.add_argument("inputs", nargs="+", type=Path, help="PDF files or directories of PDFs")
     c.add_argument("-o", "--out", type=Path, default=Path("out"), help="output directory (default: out)")
     c.add_argument("--grobid-url", default=os.environ.get("GROBID_URL", DEFAULT_URL))
@@ -108,13 +108,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="display equations as cropped images (faithful) or best-effort LaTeX (editable)")
     c.add_argument("--tables", choices=["auto", "image", "structured"], default="auto",
                    help="tables as list-table from GROBID cells, page crops, or auto-choose")
-    c.add_argument("--pub-type", choices=PUB_TYPES, help="Stacks publication type, added as the first keyword")
-    c.add_argument("--license", choices=["CC-BY-4.0", "CC0-1.0"],
-                   help="set the licence (only if you hold the rights); otherwise taken from the PDF when compatible")
+    c.add_argument("--license", metavar="SPDX",
+                   help="licence for the frontmatter as an SPDX id (e.g. CC-BY-4.0); default: detected from the PDF")
     c.add_argument("--split-subtitle", action="store_true", help="split 'Title: Subtitle' into title + subtitle")
     c.add_argument("--no-consolidate", action="store_true", help="skip Crossref consolidation (faster, fewer DOIs)")
     c.add_argument("--no-provenance-note", action="store_true", help="omit the 'About this version' note")
-    c.add_argument("--validate", default="myst", help="comma list: myst,raven or 'none' (default: myst)")
+    c.add_argument("--validate", default="myst", help="'myst' (run myst build --site) or 'none' (default: myst)")
     c.add_argument("--reuse-tei", action="store_true", help="reuse grobid.tei.xml from a previous run")
     c.add_argument("--dpi", type=int, default=200, help="render resolution for figure/equation crops")
 

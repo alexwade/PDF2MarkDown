@@ -1,4 +1,4 @@
-"""`radial serve`: a local viewer — original PDF beside the rendered MyST, plus the fidelity
+"""`pdf2myst serve`: a local viewer — original PDF beside the rendered MyST, plus the fidelity
 report — with drag-and-drop conversion of new PDFs. Binds to 127.0.0.1 only."""
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ class State:
 
     def site(self, d: Path) -> dict:
         """Build the MyST site JSON (`myst build --site`) once per article version."""
-        pub = d / "publication"
+        pub = d / "myst"
         content = pub / "_build" / "site" / "content" / "index.json"
         art = pub / "article.md"
         with self.site_lock:
@@ -148,7 +148,7 @@ class State:
 def make_handler(state: State):
 
     class H(BaseHTTPRequestHandler):
-        server_version = "radial"
+        server_version = "pdf2myst"
 
         def log_message(self, fmt, *a):  # quieter console
             if "/api/jobs/" not in (a[0] if a else ""):
@@ -177,7 +177,7 @@ def make_handler(state: State):
             parts = [p for p in path.split("/") if p]
             try:
                 if not parts:  # read per request so edits to the page show up on reload
-                    page = resources.files("radial").joinpath("web/viewer.html").read_bytes()
+                    page = resources.files("pdf2myst").joinpath("web/viewer.html").read_bytes()
                     return self._send(page, "text/html; charset=utf-8")
                 if parts == ["api", "papers"]:
                     return self._json({"papers": state.papers(), "grobid": state.grobid_url,
@@ -194,7 +194,7 @@ def make_handler(state: State):
                     if parts[0] == "thumb":
                         return self._file(state.thumbnail(d), cache=False)
                     if parts[0] == "md":
-                        return self._send((d / "publication" / "article.md").read_bytes(),
+                        return self._send((d / "myst" / "article.md").read_bytes(),
                                           "text/plain; charset=utf-8")
                     if parts[0] == "paper":
                         report = json.loads((d / "fidelity.json").read_text(encoding="utf-8"))
@@ -204,7 +204,7 @@ def make_handler(state: State):
                             site, site_err = None, str(e)
                         return self._json({"slug": d.name, "report": report, "site": site, "site_error": site_err})
                     if parts[0] == "site" and len(parts) == 3:  # optimised figure files
-                        pub = (d / "publication" / "_build" / "site" / "public").resolve()
+                        pub = (d / "myst" / "_build" / "site" / "public").resolve()
                         f = (pub / parts[2]).resolve()
                         if f.parent != pub:
                             return self._json({"error": "bad path"}, 400)
@@ -233,7 +233,7 @@ def serve(out: Path, port: int, grobid_url: str, open_browser: bool = False) -> 
     state = State(out, grobid_url)
     for p in out.glob("*/fidelity.json"):  # older runs saved no copy of the source PDF
         if not (p.parent / "source.pdf").exists():
-            print(f"note: {p.parent.name} has no source.pdf — re-run `radial convert` to include it")
+            print(f"note: {p.parent.name} has no source.pdf — re-run `pdf2myst convert` to include it")
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state))
     url = f"http://127.0.0.1:{port}/"
     try:
@@ -241,7 +241,7 @@ def serve(out: Path, port: int, grobid_url: str, open_browser: bool = False) -> 
         print(f"GROBID {v} at {grobid_url}")
     except GrobidError:
         print(f"warning: GROBID not reachable at {grobid_url} — viewing works, drag-and-drop conversion won't")
-    print(f"radial viewer: {url}  (Ctrl-C to stop)")
+    print(f"pdf2myst viewer: {url}  (Ctrl-C to stop)")
     if open_browser:
         webbrowser.open(url)
     try:

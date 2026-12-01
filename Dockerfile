@@ -1,4 +1,4 @@
-# radial converter image: Python CLI + mystmd (for validation).
+# pdf2myst converter image: Python CLI + mystmd (for validation and rendering).
 # GROBID runs as a separate service — see docker-compose.yml.
 FROM node:22-bookworm-slim
 
@@ -10,12 +10,12 @@ RUN apt-get update \
  && npm install -g "mystmd@${MYSTMD_VERSION}" \
  && npm cache clean --force
 
-WORKDIR /opt/radial
+WORKDIR /opt/pdf2myst
 COPY pyproject.toml README.md ./
 COPY src ./src
 RUN python3 -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir . \
- && useradd --create-home --uid 1000 radial || true
+ && useradd --create-home --uid 1000 pdf2myst || true
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     GROBID_URL="http://grobid:8070" \
@@ -23,5 +23,5 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 
 USER 1000
 WORKDIR /work
-ENTRYPOINT ["radial"]
+ENTRYPOINT ["pdf2myst"]
 CMD ["--help"]

@@ -26,6 +26,14 @@ LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", 
 FIG_CAPTION_RE = re.compile(r"^(?:Supplementary\s+)?(?:Figure|Fig\.?|FIGURE|FIG\.?)\s*(S?\d+[A-Za-z]?)\b\s*([:.|\-—–]|$)?")
 TABLE_CAPTION_RE = re.compile(r"^(?:Supplementary\s+)?(?:Table|TABLE)\s*(S?\d+[A-Za-z]?|[IVXL]+)\b\s*([:.|\-—–]|$)?")
 EQNUM_RE = re.compile(r"\((\d{1,3}[a-z]?)\)\s*$")
+# bold run-in labels that are not section headings: theorem-like environments and CRediT roles
+NOT_HEADING_RE = re.compile(
+    r"^(theorem|lemma|proposition|corollary|definition|proof|remark|example|assumption|conjecture|claim)\b"
+    r"|^(conceptualization|data curation|formal analysis|funding acquisition|investigation|methodology|"
+    r"project administration|resources|software|supervision|validation|visualization|writing)\b", re.I)
+# journal front-page sidebar labels (PLOS, eLife, …)
+FRONT_LABEL_RE = re.compile(r"^(citation|editor|received|accepted|published|copyright|data availability( statement)?|"
+                            r"funding|competing interests|open access|peer review|reviewed by)\b", re.I)
 REF_HEAD_RE = re.compile(r"^(?:\d+\.?\s*)?(references|bibliography|literature cited|works cited|references and notes)\s*$", re.I)
 
 
@@ -249,7 +257,7 @@ class PdfProbe:
             if i < start or i in skip:
                 continue
             bp = ln.bold_prefix.strip()
-            if bp and len(bp.split()) <= 10 and re.search(r"[A-Za-z]{3}", bp) \
+            if bp and not NOT_HEADING_RE.match(bp) and not (ln.page == 1 and FRONT_LABEL_RE.match(bp)) and len(bp.split()) <= 10 and re.search(r"[A-Za-z]{3}", bp) \
                     and not FIG_CAPTION_RE.match(bp) and not TABLE_CAPTION_RE.match(bp) \
                     and not re.match(r"^(abstract|keywords|key words|proof|note|remark)\b", bp, re.I) \
                     and (bp.endswith((".", ":")) or re.match(r"^(\d+(\.\d+)*)\.?\s", bp)):
@@ -262,6 +270,8 @@ class PdfProbe:
                 continue
             if t.endswith((",", ";")) or re.search(r"\b(et al|doi|http)", t, re.I):
                 continue
+            if NOT_HEADING_RE.match(t) or (ln.page == 1 and FRONT_LABEL_RE.match(t)):
+                continue
             numbered = re.match(r"^(\d+(\.\d+)*|[IVX]+|[A-H](\.\d+)+)\.?\s+[A-Z]", t) \
                 or (t.isupper() and re.match(r"^[A-H]\s+[A-Z]{3}", t))
             bigger = ln.size >= self.body_size + 0.8
@@ -270,7 +280,7 @@ class PdfProbe:
                     or (numbered and ln.size >= self.body_size and (ln.bold or upper)) or (upper and ln.bold) \
                     or (numbered and t.isupper() and ln.max_size >= self.body_size - 0.5):  # small-caps heads
                 if t.lower().startswith(("abstract", "keywords", "key words")) or REF_HEAD_RE.match(t):
-                    continue  # abstract → frontmatter; references list is rebuilt by The Stacks
+                    continue  # abstract → frontmatter; MyST rebuilds the reference list from citations
                 out.append(t)
         return out
 
@@ -313,16 +323,30 @@ class PdfProbe:
 
     @cached_property
     def reference_count(self) -> tuple[int, str]:
-        """(count, method) for entries in the reference list."""
-        start = self.references_start
-        if start is None:
+        """(count, method) for entries in the reference list(s). Papers with a supplement often
+        have two lists (main text + supplement); entries in all of them are counted."""
+        heads = [i for i, ln in enumerate(self.lines) if REF_HEAD_RE.match(ln.text.strip()) and ln.words <= 4]
+        if not heads:
             return 0, "no references heading found"
-        lines = [ln for ln in self.lines[start + 1:] if not self.is_running(ln)]
-        # stop at an appendix-like heading
-        for i, ln in enumerate(lines):
-            if re.match(r"^(appendix|supplementary|supporting information|a\s+appendix)\b", ln.text, re.I) and ln.words <= 6:
-                lines = lines[:i]
-                break
+        total, methods = 0, []
+        for k, start in enumerate(heads):
+            stop = heads[k + 1] if k + 1 < len(heads) else len(self.lines)
+            lines = [ln for ln in self.lines[start + 1:stop] if not self.is_running(ln)]
+            for i, ln in enumerate(lines):  # a section ends at an appendix-like heading
+                if ln.words <= 6 and (re.match(r"^(appendix|supplementary|supporting information|a\s+appendix)\b", ln.text, re.I)
+                                      or (ln.text.isupper() and re.match(r"^[A-H]\.?\s+[A-Z]{3}", ln.text))):
+                    lines = lines[:i]
+                    break
+            n, method = self._count_entries(lines)
+            total += n
+            methods.append(method)
+        method = methods[0] if len(set(methods)) == 1 else " + ".join(dict.fromkeys(methods))
+        if len(heads) > 1:
+            method += f", {len(heads)} lists"
+        return total, method
+
+    @staticmethod
+    def _count_entries(lines: list[Line]) -> tuple[int, str]:
         bracket = {m.group(1) for ln in lines if (m := re.match(r"^\[(\d+)\]", ln.text))}
         if len(bracket) >= 3:
             return len(bracket), "numbered [n]"

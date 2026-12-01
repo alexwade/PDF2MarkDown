@@ -1,4 +1,4 @@
-"""Per-element fidelity report: compares what radial emitted against an independent read
+"""Per-element fidelity report: compares what pdf2myst emitted against an independent read
 of the PDF text layer (pdfplumber), not against GROBID's own output."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from rapidfuzz import fuzz
 
 from .model import Document, Heading, ListBlock, Paragraph
 from .myst import WriteStats, plain
+from .licence import find_licence, spdx_from_text
 from .pdf import PdfProbe, is_blank, tokenize
 
 OK, PARTIAL, FAIL, NA, INFO = "ok", "partial", "fail", "n/a", "info"
@@ -24,9 +25,6 @@ ORG_WORDS = re.compile(
     r"sciences?|medical|medicine|faculty|conference|proceedings|journal|street|avenue|road|way|"
     r"preprint|biorxiv|arxiv|abstract|copyright|license|licen[cs]e|version|posted|division|program\w*|"
     r"group|unit|national|clinic\w*|cancer|technology|engineering|computer|biology|the|of|and)\b", re.I)
-LICENCE_RE = re.compile(
-    r"(CC[- ]?BY(?:[- ](?:NC|ND|SA))*(?:[- ]?\d\.\d)?(?:\s+International)?|CC0(?:[- ]1\.0)?|"
-    r"Creative Commons (?:Attribution|Zero)[\w\- ]{0,60}?\d\.\d(?: International)?|public domain dedication)", re.I)
 NAME_RE = re.compile(
     r"\b[A-ZÀ-ÖØ-ÞŁŚŻ][a-zà-öø-ÿłńśźż'’\-]+(?:\s+(?:[A-Z]\.|[A-ZÀ-ÖØ-ÞŁŚŻ][a-zà-öø-ÿłńśźż'’\-]+)){1,3}\b")
 ICON = {OK: "✅", PARTIAL: "⚠️", FAIL: "❌", NA: "➖", INFO: "ℹ️"}
@@ -37,7 +35,7 @@ class Element:
     name: str
     status: str
     pdf: str  # what the PDF shows (ground truth / estimate)
-    output: str  # what radial emitted
+    output: str  # what pdf2myst emitted
     notes: str = ""
     details: list[str] = field(default_factory=list)
 
@@ -193,7 +191,7 @@ class FidelityChecker:
         ratio_note = ""
         if m:
             seg = self.front_l[m.end():]
-            stop = re.search(r"\b(keywords|key words|index terms|introduction|1\s+introduction|background)\b", seg)
+            stop = re.search(r"\b(keywords|key words|index terms|author summary|significance|introduction|1\s+introduction|background)\b", seg)
             seg = seg[: stop.start()] if stop else seg[: int(len(emitted) * 1.3)]
             if len(seg) > 100:
                 ratio = len(emitted) / len(seg)
@@ -312,7 +310,8 @@ class FidelityChecker:
             return
         norm = lambda s: s.lower().lstrip("0")
         missing = [l for l in pdf_labels if norm(l) not in {norm(o) for o in out_labels}]
-        extra = [o or "(unlabelled)" for o in out_labels if norm(o) not in {norm(l) for l in pdf_labels}]
+        extra = [o or "(unlabelled)" for o in out_labels
+                 if norm(o) not in {norm(l) for l in pdf_labels} and not o.upper().startswith("S")]
         det = []
         modes: dict[str, int] = {}
         bad_imgs, empty_caps = [], []
@@ -409,8 +408,8 @@ class FidelityChecker:
             st = PARTIAL
         det = [f"with DOI {with_doi}/{len(bib)}; parsed title {with_title}/{len(bib)}"]
         if uncited:
-            det.append(f"{len(uncited)} entries never cited in the text — The Stacks publishes only cited "
-                       f"entries, so these will be dropped: {', '.join(uncited[:15])}{' …' if len(uncited) > 15 else ''}")
+            det.append(f"{len(uncited)} entries never cited in the text — MyST lists only cited references, "
+                       f"so these won't appear: {', '.join(uncited[:15])}{' …' if len(uncited) > 15 else ''}")
         unparsed = [b.key for b in bib if not b.title]
         if unparsed:
             det.append(f"unparsed (raw text only): {', '.join(unparsed[:15])}")
@@ -467,20 +466,24 @@ class FidelityChecker:
 
     def metadata(self) -> None:
         s = self.stats
-        m = LICENCE_RE.search(self.front)
-        pdf_lic = re.sub(r"\s+", " ", m.group(0)).strip() if m else None
+        pdf_lic = find_licence(self.front)
+        pdf_spdx, _ = spdx_from_text(pdf_lic)
         det = [f"source DOI: {self.doc.doi or '(none found)'}", f"date: {self.doc.date or '(none)'}",
                f"licence statement in PDF text: {pdf_lic or '(none found)'}",
-               f"licence detected by GROBID: {s.license_detected or '(none)'}",
-               f"licence emitted: {s.license_emitted or '(left out)'}"]
-        restrictive = bool(pdf_lic and re.search(r"\b(NC|ND|SA)\b|non-?commercial|no ?deriv", pdf_lic, re.I))
-        if restrictive:
-            det.append("source licence has NC/ND/SA terms — The Stacks only publishes CC-BY-4.0 or CC0-1.0; "
-                       "republishing needs the rights holder's permission")
-        st = FAIL if restrictive and s.license_emitted else PARTIAL if restrictive or not s.license_emitted else OK
-        self.elements.append(Element("Metadata & licence", st, pdf_lic or s.license_detected or "none stated",
-                                     s.license_emitted or "(left out)",
-                                     "The Stacks accepts CC-BY-4.0 or CC0-1.0 only", det))
+               f"licence used for the frontmatter: {s.license_detected or '(none)'}",
+               f"`license` emitted: {s.license_emitted or '(left out)'}"]
+        if s.license_emitted and re.search(r"-ND-", s.license_emitted):
+            det.append("ND (no derivatives) licence: check whether you may share the converted version")
+        if not pdf_lic and not s.license_emitted:
+            st, note = INFO, "no licence stated in the PDF"
+        elif s.license_emitted and (not pdf_spdx or pdf_spdx == s.license_emitted):
+            st, note = OK, "emitted as an SPDX id in the MyST `license` field"
+        elif s.license_emitted:
+            st, note = FAIL, f"emitted {s.license_emitted} but the PDF says {pdf_spdx}"
+        else:
+            st, note = PARTIAL, "licence stated in the PDF but not emitted"
+        self.elements.append(Element("Metadata & licence", st, pdf_lic or "none stated",
+                                     s.license_emitted or "(left out)", note, det))
 
     def validation(self, results: dict | None) -> None:
         if not results:
@@ -521,9 +524,9 @@ def write_reports(elements: list[Element], out_dir: Path, meta: dict, warnings: 
 
     lines = [f"# Fidelity report — {meta.get('title') or meta['source']}", "",
              f"- **Source:** `{meta['source']}` ({meta.get('pages', '?')} pages)",
-             f"- **Converted:** {meta['converted_at']} with GROBID {meta.get('grobid_version') or '?'}, radial {meta['radial_version']}",
+             f"- **Converted:** {meta['converted_at']} with GROBID {meta.get('grobid_version') or '?'}, pdf2myst {meta['tool_version']}",
              f"- **Options:** {meta.get('options', '')}",
-             f"- **Publication:** `{meta['publication']}`",
+             f"- **MyST project:** `{meta['myst_project']}`",
              f"- **Score:** {100 * sc:.0f}/100 (ok = 1, partial = ½, fail = 0, over graded elements)", "",
              "Ground truth is the PDF's own text layer read with pdfplumber, independent of GROBID. "
              "Counts marked as heuristic are estimates.", "",
