@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radial"
+version = "0.2.0"
+description = "PDF → GROBID → MyST Markdown for The Stacks, with a per-element fidelity report"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Alex Wade" }]
+dependencies = [
+  "requests>=2.31",
+  "lxml>=5",
+  "PyYAML>=6",
+  "pypdfium2>=4.30",
+  "pdfplumber>=0.11",
+  "Pillow>=10",
+  "rapidfuzz>=3",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+radial = "radial.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+radial = ["web/*"]

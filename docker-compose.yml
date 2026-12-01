@@ -1,0 +1,36 @@
+# GROBID (PDF → TEI) + the radial converter.
+#
+#   docker compose up -d grobid                       # start GROBID, wait for "healthy"
+#   docker compose run --rm radial convert papers/ -o out
+#
+# GROBID 0.9.x needs ~4 GB of RAM for its CRF models: give Docker Desktop at least 6–8 GB
+# (Settings → Resources → Memory) or the container is killed at start-up (exit 137).
+
+services:
+  grobid:
+    # 0.9.1-crf: CRF models only, ~0.5 GB, native amd64 + arm64 (Apple Silicon).
+    # For the deep-learning models set GROBID_IMAGE=grobid/grobid:0.9.1-full
+    # (amd64 only, ~15 GB, much slower without a GPU).
+    image: ${GROBID_IMAGE:-grobid/grobid:0.9.1-crf}
+    ports:
+      - "${GROBID_PORT:-8070}:8070"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8070/api/isalive"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  radial:
+    build: .
+    image: radial:0.2.0
+    profiles: ["cli"]          # not started by `up`; use `docker compose run`
+    depends_on:
+      grobid:
+        condition: service_healthy
+    environment:
+      GROBID_URL: http://grobid:8070
+    volumes:
+      - ./:/work
+    working_dir: /work

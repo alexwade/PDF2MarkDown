@@ -1,0 +1,20 @@
+# secrets (e.g. Google OAuth client files) — never commit
+credentials.json
+token.json
+.env
+
+# environments / builds
+.venv/
+__pycache__/
+*.egg-info/
+node_modules/
+_build/
+.raven/
+
+# conversion output (regenerate with `radial convert`)
+out/
+
+.DS_Store
+
+# sample PDFs are downloaded by examples/fetch-examples.sh, not committed
+examples/*.pdf

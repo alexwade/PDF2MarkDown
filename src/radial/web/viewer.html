@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial Fidelity Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,300..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+  /* The Stacks / Arcadia Science design tokens */
+  :root{
+    --font-sans:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-serif:"Newsreader",Georgia,"Times New Roman",serif;
+    --font-mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --paper:#f5f2ec; --surface:#ffffff; --surface-2:#faf7f0;
+    --ink:#222222; --ink-2:#55525b; --ink-3:#74717a;
+    --line:#e2dccf; --line-2:#efe9dd; --sand-500:#cabea7;
+    --accent:#015692; --primary:#c6e274; --primary-ink:#222222; --pistachio-800:#6f921e;
+    --ok:#54790d; --ok-bg:#eef4da; --ok-line:#dbebab;
+    --warn:#b75501; --warn-bg:#fbeeb1; --warn-line:#f0dca0;
+    --err:#c02d2e; --err-bg:#fdecea; --err-line:#f4c7c2;
+    --gray:#74717a; --gray-bg:#f2ebdd; --gray-line:#e2dccf;
+    --info:#015692; --info-bg:#e6f0f8; --info-line:#c5dbee;
+    --radius:8px;
+    --shadow:0 1px 2px rgba(34,32,26,.05), 0 3px 12px rgba(34,32,26,.06);
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --paper:#15181a; --surface:#1d2124; --surface-2:#191c1f;
+      --ink:#f5f2ec; --ink-2:#c9c4bb; --ink-3:#9a958c;
+      --line:#2c2f33; --line-2:#25282b; --sand-500:#4a4740;
+      --accent:#7fb2e0; --primary:#c6e274; --primary-ink:#1a1c14; --pistachio-800:#a6cf57;
+      --ok:#a6cf57; --ok-bg:#1e2914; --ok-line:#33421d;
+      --warn:#e0a24a; --warn-bg:#2a2110; --warn-line:#3f3016;
+      --err:#e8807a; --err-bg:#2a1513; --err-line:#3f1f1c;
+      --gray:#9a958c; --gray-bg:#24272a; --gray-line:#31353a;
+      --info:#7fb2e0; --info-bg:#152230; --info-line:#203448;
+      --shadow:0 1px 2px rgba(0,0,0,.35), 0 6px 20px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--font-sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent)}
+  button{font:inherit;color:inherit}
+
+  /* nav */
+  .navbar{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--line)}
+  .navbar-inner{max-width:1500px;margin:0 auto;height:60px;padding:0 20px;display:flex;align-items:center;gap:16px}
+  .brand{display:inline-flex;align-items:center;color:var(--ink);line-height:0}
+  .brand svg{height:28px;width:auto}
+  .navtag{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);border-left:1px solid var(--line);padding-left:14px}
+  .navright{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-3);font-family:var(--font-mono)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--gray);display:inline-block}
+  .dot.on{background:var(--ok)} .dot.off{background:var(--err)}
+
+  .wrap{max-width:1500px;margin:0 auto;padding:22px 20px 80px}
+  h1.page{font-family:var(--font-serif);font-weight:500;font-size:30px;letter-spacing:-.01em;margin:0 0 4px}
+  .lede{color:var(--ink-2);margin:0 0 18px;max-width:80ch}
+
+  /* thumbnail strip */
+  .strip{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity}
+  .thumb{flex:0 0 128px;scroll-snap-align:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:8px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:8px;transition:border-color .15s, transform .15s}
+  .thumb:hover{transform:translateY(-1px);border-color:var(--sand-500)}
+  .thumb[aria-current="true"]{border-color:var(--pistachio-800);outline:2px solid var(--primary);outline-offset:0}
+  .thumb .img{aspect-ratio:8.5/11;background:var(--surface-2) center top/cover no-repeat;border:1px solid var(--line-2);border-radius:4px}
+  .thumb .t{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+  .thumb .meta{display:flex;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+  .score{font-family:var(--font-mono);font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
+  .score.hi{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .score.mid{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+  .score.lo{background:var(--err-bg);color:var(--err);border-color:var(--err-line)}
+  .thumb.add{border-style:dashed;border-color:var(--sand-500);box-shadow:none;background:var(--surface-2);justify-content:center;align-items:center;color:var(--ink-2)}
+  .thumb.add .plus{font-size:30px;line-height:1;color:var(--pistachio-800);font-weight:300}
+  .thumb.add .t{text-align:center;min-height:auto}
+
+  /* panes */
+  .panes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+  .pane{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+    display:flex;flex-direction:column;height:calc(100vh - 150px);min-height:520px;position:relative;overflow:hidden}
+  .pane-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);min-height:46px}
+  .label{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+  .fname{font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .pane-head .spacer{flex:1}
+  .hint{font-size:12px;color:var(--ink-3);white-space:nowrap}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{border:0;background:transparent;padding:4px 10px;font-size:12px;cursor:pointer;color:var(--ink-2)}
+  .seg button[aria-pressed="true"]{background:var(--primary);color:var(--primary-ink)}
+  .pane-body{flex:1;min-height:0;overflow:auto}
+  iframe.pdf{width:100%;height:100%;border:0;display:block;background:#525659}
+  .empty{height:100%;display:grid;place-items:center;color:var(--ink-3);text-align:center;padding:30px}
+  .drop-overlay{position:absolute;inset:46px 0 0 0;display:none;place-items:center;z-index:5;
+    background:color-mix(in srgb, var(--ok-bg) 88%, transparent);border:2px dashed var(--pistachio-800);border-radius:0 0 var(--radius) var(--radius)}
+  .drop-overlay.show{display:grid}
+  .drop-overlay div{font-family:var(--font-serif);font-size:24px;color:var(--ink)}
+  .drop-overlay small{display:block;font-family:var(--font-sans);font-size:13px;color:var(--ink-2);margin-top:6px}
+
+  /* rendered article (The Stacks reading style) */
+  article.myst{max-width:72ch;margin:0 auto;padding:28px 30px 60px;font-family:var(--font-serif);font-size:17.5px;line-height:1.6;color:var(--ink)}
+  article.myst .kicker{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  article.myst h1.title{font-family:var(--font-serif);font-weight:500;font-size:32px;line-height:1.15;letter-spacing:-.01em;margin:8px 0 6px}
+  article.myst .subtitle{font-size:20px;color:var(--ink-2);margin:0 0 10px}
+  article.myst .byline{font-family:var(--font-sans);font-size:14px;color:var(--ink-2);margin:12px 0 4px}
+  article.myst .byline sup{font-size:10px;color:var(--ink-3)}
+  article.myst .affs{font-family:var(--font-sans);font-size:12.5px;color:var(--ink-3);margin:0 0 12px;padding:0;list-style:none}
+  article.myst .tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 18px}
+  article.myst .tag{font-family:var(--font-sans);font-size:12px;background:var(--gray-bg);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--ink-2)}
+  article.myst .purpose{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:var(--radius);padding:12px 16px;margin:16px 0 22px}
+  article.myst .purpose h2{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:0 0 4px;font-weight:500}
+  article.myst .purpose p{margin:.4em 0;font-size:16.5px}
+  article.myst h2,article.myst h3,article.myst h4,article.myst h5{font-family:var(--font-sans);font-weight:600;line-height:1.25;margin:1.6em 0 .5em}
+  article.myst h2{font-size:22px} article.myst h3{font-size:18px} article.myst h4,article.myst h5{font-size:16px}
+  article.myst p{margin:.7em 0}
+  article.myst figure{margin:1.5em 0;text-align:center}
+  article.myst figure img{max-width:100%;height:auto;border-radius:4px;background:#fff}
+  article.myst img.block{display:block;margin:1em auto;max-width:100%;background:#fff;border-radius:3px}
+  article.myst figcaption{font-family:var(--font-sans);font-size:13.5px;line-height:1.45;color:var(--ink-2);text-align:left;margin-top:8px}
+  article.myst figcaption .capnum{font-weight:600;color:var(--ink)}
+  article.myst .tblwrap{overflow-x:auto}
+  article.myst table{border-collapse:collapse;font-family:var(--font-sans);font-size:13px;margin:0 auto;text-align:left}
+  article.myst th,article.myst td{border-bottom:1px solid var(--line);padding:5px 9px;vertical-align:top}
+  article.myst th{border-bottom:1.5px solid var(--ink-3);font-weight:600}
+  article.myst td p,article.myst th p{margin:0}
+  article.myst .math{overflow-x:auto;display:flex;align-items:center;gap:12px;justify-content:center;margin:1em 0}
+  article.myst .math .eqn{font-family:var(--font-sans);font-size:13px;color:var(--ink-3)}
+  article.myst code{font-family:var(--font-mono);font-size:.85em;background:var(--gray-bg);padding:1px 4px;border-radius:3px}
+  article.myst pre{font-family:var(--font-mono);font-size:13px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto}
+  article.myst aside.adm{font-family:var(--font-sans);font-size:14px;border:1px solid var(--info-line);background:var(--info-bg);border-radius:var(--radius);padding:10px 14px;margin:1em 0}
+  article.myst aside.adm.warning{border-color:var(--warn-line);background:var(--warn-bg)}
+  article.myst aside.adm .adm-title{font-weight:600;margin-bottom:2px}
+  article.myst aside.adm p{margin:.3em 0}
+  article.myst a.xref,article.myst a.cite{text-decoration:none;border-bottom:1px dotted currentColor}
+  article.myst a.cite{font-family:var(--font-sans);font-size:.82em}
+  article.myst .refs{font-family:var(--font-sans);font-size:13.5px;line-height:1.45;padding-left:2.2em}
+  article.myst .refs li{margin:.45em 0}
+  article.myst .refs li::marker{color:var(--ink-3)}
+  article.myst .fns{font-family:var(--font-sans);font-size:13.5px;border-top:1px solid var(--line);margin-top:2em;padding-top:.5em}
+  article.myst :target{background:color-mix(in srgb, var(--primary) 35%, transparent);transition:background 1s}
+  pre.source{margin:0;padding:18px 20px;font-family:var(--font-mono);font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+
+  /* progress */
+  .progress{max-width:460px;margin:60px auto;padding:0 24px;font-family:var(--font-sans)}
+  .progress h3{font-family:var(--font-serif);font-weight:500;font-size:22px;margin:0 0 4px}
+  .progress .sub{color:var(--ink-3);font-size:13px;margin:0 0 18px}
+  .steps{list-style:none;margin:0;padding:0}
+  .steps li{display:flex;align-items:center;gap:10px;padding:7px 0;color:var(--ink-3);font-size:14px}
+  .steps li .b{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);flex:0 0 18px;display:grid;place-items:center;font-size:11px}
+  .steps li.now{color:var(--ink)} .steps li.now .b{border-color:var(--pistachio-800);border-top-color:transparent;animation:spin .9s linear infinite}
+  .steps li.done{color:var(--ink-2)} .steps li.done .b{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+  .steps li .tm{margin-left:auto;font-family:var(--font-mono);font-size:11px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.steps li.now .b{animation:none}}
+  .errbox{background:var(--err-bg);border:1px solid var(--err-line);color:var(--err);border-radius:var(--radius);padding:12px 14px;font-size:13.5px;white-space:pre-wrap}
+
+  /* fidelity report */
+  .report{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .report-head{display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .report-head h2{font-family:var(--font-serif);font-weight:500;font-size:22px;margin:0}
+  .bigscore{font-family:var(--font-serif);font-size:34px;line-height:1}
+  .bigscore small{font-size:14px;color:var(--ink-3);font-family:var(--font-sans)}
+  .tally{display:flex;gap:8px;flex-wrap:wrap}
+  .rmeta{font-size:12.5px;color:var(--ink-3);font-family:var(--font-mono);width:100%}
+  .chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;
+    padding:2px 8px;border-radius:99px;border:1px solid;white-space:nowrap}
+  .chip.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+  .chip.partial{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+  .chip.fail{color:var(--err);background:var(--err-bg);border-color:var(--err-line)}
+  .chip.na{color:var(--gray);background:var(--gray-bg);border-color:var(--gray-line)}
+  .chip.info{color:var(--info);background:var(--info-bg);border-color:var(--info-line)}
+  .rows{list-style:none;margin:0;padding:0}
+  .row{border-bottom:1px solid var(--line-2)}
+  .row:last-child{border-bottom:0}
+  .row summary,.row .flat{display:grid;grid-template-columns:96px minmax(140px,1.1fr) minmax(120px,1fr) minmax(120px,1fr) minmax(160px,1.6fr);gap:14px;
+    align-items:baseline;padding:11px 20px;list-style:none}
+  .row summary{cursor:pointer}
+  .row summary::-webkit-details-marker{display:none}
+  .row summary:hover{background:var(--surface-2)}
+  .row .name{font-weight:600}
+  .row .name .caret{display:inline-block;color:var(--ink-3);font-weight:400;transition:transform .15s;margin-right:4px}
+  .row details[open] .caret{transform:rotate(90deg)}
+  .row .col{font-size:13.5px;color:var(--ink-2);overflow-wrap:anywhere}
+  .row .col .k{display:none}
+  .row .notes{font-size:13px;color:var(--ink-3)}
+  .row ul.det{margin:0;padding:4px 20px 14px 130px;font-size:13px;color:var(--ink-2)}
+  .row ul.det li{margin:.25em 0;overflow-wrap:anywhere}
+  .colhead{display:grid;grid-template-columns:96px minmax(140px,1.1fr) minmax(120px,1fr) minmax(120px,1fr) minmax(160px,1.6fr);gap:14px;
+    padding:8px 20px;border-bottom:1px solid var(--line);font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  .warnings{padding:12px 20px;border-top:1px solid var(--line);font-size:13px;color:var(--warn)}
+  .warnings ul{margin:4px 0 0;padding-left:18px}
+
+  @media (max-width:980px){
+    .panes{grid-template-columns:1fr}
+    .pane{height:70vh}
+    .colhead{display:none}
+    .row summary,.row .flat{grid-template-columns:1fr;gap:4px}
+    .row .col .k{display:inline;font-family:var(--font-mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-right:6px}
+    .row ul.det{padding-left:36px}
+  }
+  @media (max-width:520px){ .wrap{padding:16px 16px 60px} .navtag{display:none} article.myst{padding:20px 16px 40px} }
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<nav class="navbar"><div class="navbar-inner">
+  <a class="brand" href="https://thestacks.org" target="_blank" rel="noopener" aria-label="The Stacks">
+    <svg xmlns="http://www.w3.org/2000/svg" width="158" height="56" viewBox="0 0 158 56" fill="none" aria-hidden="true"><path d="M26.7426 2.74316H25.2559V53.2564H26.7426V2.74316Z" fill="currentColor"></path><path d="M51.2554 27.2568H0.742188V28.7436H51.2554V27.2568Z" fill="currentColor"></path><path d="M50.885 12.7763L0.373047 41.9395L1.11644 43.227L51.6284 14.0639L50.885 12.7763Z" fill="currentColor"></path><path d="M52 54H0V2H52V54ZM1.48678 52.5133H50.5132V3.48678H1.48678V52.5133Z" fill="currentColor"></path><path d="M66.748 24V6.024H60.868V4.4H74.588V6.024H68.708V24H66.748ZM90.2052 24V4.4H92.1652V24H90.2052ZM77.6332 24V4.4H79.5932V24H77.6332ZM79.1452 14.844V13.22H90.7652V14.844H79.1452ZM96.5278 24V4.4H108.428V6.024H98.4878V13.332H107.588V14.956H98.4878V22.376H108.428V24H96.5278ZM68.288 52.336C66.8507 52.336 65.6 52.0747 64.536 51.552C63.4907 51.0293 62.688 50.3013 62.128 49.368C61.568 48.416 61.288 47.3333 61.288 46.12H63.332C63.332 46.9413 63.5187 47.6973 63.892 48.388C64.2653 49.0787 64.816 49.6387 65.544 50.068C66.272 50.4787 67.1867 50.684 68.288 50.684C69.2587 50.684 70.0707 50.5253 70.724 50.208C71.396 49.872 71.9093 49.4333 72.264 48.892C72.6187 48.3507 72.796 47.7347 72.796 47.044C72.796 46.2227 72.6187 45.56 72.264 45.056C71.928 44.552 71.4613 44.1413 70.864 43.824C70.2667 43.5067 69.5853 43.236 68.82 43.012C68.0733 42.7693 67.28 42.508 66.44 42.228C64.928 41.7053 63.8173 41.0613 63.108 40.296C62.3987 39.5307 62.0347 38.5507 62.016 37.356C62.016 36.3293 62.2493 35.424 62.716 34.64C63.2013 33.8373 63.9013 33.212 64.816 32.764C65.7307 32.2973 66.8133 32.064 68.064 32.064C69.2773 32.064 70.332 32.2973 71.228 32.764C72.1427 33.212 72.852 33.8467 73.356 34.668C73.86 35.4707 74.112 36.3947 74.112 37.44H72.096C72.096 36.8427 71.9373 36.264 71.62 35.704C71.3213 35.1253 70.864 34.6587 70.248 34.304C69.6507 33.9307 68.8853 33.744 67.952 33.744C67.1867 33.744 66.5053 33.884 65.908 34.164C65.3293 34.4253 64.872 34.8173 64.536 35.34C64.2 35.844 64.032 36.4413 64.032 37.132C64.032 37.804 64.1813 38.3547 64.48 38.784C64.7787 39.2133 65.1987 39.568 65.74 39.848C66.2813 40.128 66.916 40.3893 67.644 40.632C68.372 40.856 69.184 41.1173 70.08 41.416C70.9947 41.7333 71.8067 42.116 72.516 42.564C73.2253 43.012 73.7853 43.5907 74.196 44.3C74.6067 44.9907 74.812 45.868 74.812 46.932C74.812 47.8467 74.5693 48.724 74.084 49.564C73.6173 50.3853 72.8987 51.0573 71.928 51.58C70.9573 52.084 69.744 52.336 68.288 52.336ZM82.3339 52V34.024H76.4539V32.4H90.1739V34.024H84.2939V52H82.3339ZM89.717 52L96.941 32.4H98.957L106.181 52H104.109L97.949 34.976L91.761 52H89.717ZM93.021 46.708L93.609 45.084H102.261L102.849 46.708H93.021ZM116.576 52.336C114.691 52.336 113.058 51.916 111.676 51.076C110.295 50.2173 109.231 49.032 108.484 47.52C107.738 45.9893 107.364 44.216 107.364 42.2C107.364 40.184 107.738 38.42 108.484 36.908C109.231 35.3773 110.295 34.192 111.676 33.352C113.076 32.4933 114.71 32.064 116.576 32.064C118.779 32.064 120.562 32.5867 121.924 33.632C123.306 34.6587 124.192 36.1147 124.584 38H122.428C122.13 36.7307 121.495 35.7133 120.524 34.948C119.554 34.164 118.238 33.772 116.576 33.772C115.139 33.772 113.879 34.108 112.796 34.78C111.714 35.452 110.874 36.4227 110.276 37.692C109.679 38.9427 109.38 40.4453 109.38 42.2C109.38 43.9547 109.679 45.4667 110.276 46.736C110.874 47.9867 111.714 48.948 112.796 49.62C113.879 50.292 115.139 50.628 116.576 50.628C118.238 50.628 119.544 50.2453 120.496 49.48C121.467 48.7147 122.111 47.7067 122.428 46.456H124.584C124.174 48.304 123.287 49.7507 121.924 50.796C120.58 51.8227 118.798 52.336 116.576 52.336ZM128.137 52V32.4H130.097V41.584L138.581 32.4H141.073L133.765 40.24L141.157 52H138.777L132.365 41.752L130.097 44.16V52H128.137ZM150.155 52.336C148.718 52.336 147.467 52.0747 146.403 51.552C145.358 51.0293 144.555 50.3013 143.995 49.368C143.435 48.416 143.155 47.3333 143.155 46.12H145.199C145.199 46.9413 145.386 47.6973 145.759 48.388C146.133 49.0787 146.683 49.6387 147.411 50.068C148.139 50.4787 149.054 50.684 150.155 50.684C151.126 50.684 151.938 50.5253 152.591 50.208C153.263 49.872 153.777 49.4333 154.131 48.892C154.486 48.3507 154.663 47.7347 154.663 47.044C154.663 46.2227 154.486 45.56 154.131 45.056C153.795 44.552 153.329 44.1413 152.731 43.824C152.134 43.5067 151.453 43.236 150.687 43.012C149.941 42.7693 149.147 42.508 148.307 42.228C146.795 41.7053 145.685 41.0613 144.975 40.296C144.266 39.5307 143.902 38.5507 143.883 37.356C143.883 36.3293 144.117 35.424 144.583 34.64C145.069 33.8373 145.769 33.212 146.683 32.764C147.598 32.2973 148.681 32.064 149.931 32.064C151.145 32.064 152.199 32.2973 153.095 32.764C154.01 33.212 154.719 33.8467 155.223 34.668C155.727 35.4707 155.979 36.3947 155.979 37.44H153.963C153.963 36.8427 153.805 36.264 153.487 35.704C153.189 35.1253 152.731 34.6587 152.115 34.304C151.518 33.9307 150.753 33.744 149.819 33.744C149.054 33.744 148.373 33.884 147.775 34.164C147.197 34.4253 146.739 34.8173 146.403 35.34C146.067 35.844 145.899 36.4413 145.899 37.132C145.899 37.804 146.049 38.3547 146.347 38.784C146.646 39.2133 147.066 39.568 147.607 39.848C148.149 40.128 148.783 40.3893 149.511 40.632C150.239 40.856 151.051 41.1173 151.947 41.416C152.862 41.7333 153.674 42.116 154.383 42.564C155.093 43.012 155.653 43.5907 156.063 44.3C156.474 44.9907 156.679 45.868 156.679 46.932C156.679 47.8467 156.437 48.724 155.951 49.564C155.485 50.3853 154.766 51.0573 153.795 51.58C152.825 52.084 151.611 52.336 150.155 52.336Z" fill="currentColor"></path></svg>
+  </a>
+  <span class="navtag">Radial · PDF → MyST</span>
+  <span class="navright"><span class="dot" id="gdot"></span><span id="gstat">GROBID</span></span>
+</div></nav>
+
+<main class="wrap">
+  <h1 class="page">Conversion fidelity</h1>
+  <p class="lede">Pick a paper to see the original PDF beside its MyST version, as it would render on The Stacks, and the fidelity report below. Drop any PDF onto the left pane to convert it with GROBID.</p>
+
+  <div class="strip" id="strip" role="list" aria-label="Converted papers"></div>
+  <input type="file" id="picker" accept="application/pdf,.pdf" class="sr">
+
+  <section class="panes">
+    <div class="pane" id="pdfPane">
+      <div class="pane-head">
+        <span class="label">Original PDF</span><span class="fname" id="pdfName"></span>
+        <span class="spacer"></span><span class="hint">Drop a PDF here to convert</span>
+      </div>
+      <div class="pane-body" id="pdfBody"><div class="empty">Select a paper above, or drop a PDF here.</div></div>
+      <div class="drop-overlay" id="dropOverlay"><div>Drop to convert<small>PDF → GROBID → MyST → fidelity report</small></div></div>
+    </div>
+    <div class="pane" id="mdPane">
+      <div class="pane-head">
+        <span class="label">MyST</span><span class="fname" id="mdName"></span>
+        <span class="spacer"></span>
+        <span class="seg" role="group" aria-label="View">
+          <button type="button" id="vRendered" aria-pressed="true">Rendered</button>
+          <button type="button" id="vSource" aria-pressed="false">Source</button>
+        </span>
+      </div>
+      <div class="pane-body" id="mdBody"><div class="empty">The rendered MyST appears here.</div></div>
+    </div>
+  </section>
+
+  <section class="report" id="report" hidden></section>
+</main>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k);
+  return n;
+};
+
+let papers = [], current = null, view = "rendered", jobTimer = null, blobUrl = null;
+
+/* ---------------------------------------------------------------- papers strip */
+async function loadPapers(select) {
+  const r = await fetch("/api/papers"); const d = await r.json();
+  papers = d.papers;
+  checkGrobid(d.grobid, d.grobid_version);
+  const strip = $("#strip"); strip.replaceChildren();
+  for (const p of papers) {
+    const pct = Math.round((p.score || 0) * 100);
+    const cls = pct >= 80 ? "hi" : pct >= 60 ? "mid" : "lo";
+    const b = el("button", { class: "thumb", type: "button", role: "listitem", "data-slug": p.slug, title: p.title, "aria-current": "false" },
+      el("div", { class: "img", style: `background-image:url('/thumb/${p.slug}?v=${p.mtime}')` }),
+      el("div", { class: "t", text: p.title }),
+      el("div", { class: "meta" }, el("span", { text: `${p.pages || "?"} pp` }), el("span", { class: `score ${cls}`, text: `${pct}` })));
+    b.addEventListener("click", () => selectPaper(p.slug));
+    strip.append(b);
+  }
+  const add = el("button", { class: "thumb add", type: "button", title: "Convert a new PDF" },
+    el("div", { class: "plus", text: "+" }), el("div", { class: "t", text: "Add a PDF" }));
+  add.addEventListener("click", () => $("#picker").click());
+  strip.append(add);
+  const want = select || new URLSearchParams(location.search).get("p") || (papers[0] && papers[0].slug);
+  if (want && papers.some(p => p.slug === want)) selectPaper(want);
+}
+
+function checkGrobid(url, version) {
+  const host = url.replace(/^https?:\/\//, "");
+  $("#gdot").className = "dot " + (version ? "on" : "off");
+  $("#gstat").textContent = version ? `GROBID ${version} · ${host}` : `GROBID offline · ${host}`;
+  $("#gstat").title = version ? "GROBID is reachable: drag-and-drop conversion works"
+                              : "GROBID is not reachable: viewing works, conversion of new PDFs will fail";
+}
+
+function markCurrent(slug) {
+  for (const t of document.querySelectorAll(".thumb[data-slug]")) t.setAttribute("aria-current", String(t.dataset.slug === slug));
+}
+
+async function selectPaper(slug) {
+  stopJob();
+  current = slug; markCurrent(slug);
+  history.replaceState(null, "", "?p=" + encodeURIComponent(slug));
+  const p = papers.find(x => x.slug === slug);
+  showPdf(`/pdf/${slug}`, p ? p.source : slug);
+  $("#mdName").textContent = "article.md";
+  $("#mdBody").replaceChildren(el("div", { class: "empty", text: "Rendering MyST…" }));
+  $("#report").hidden = true;
+  const r = await fetch(`/paper/${slug}`); const d = await r.json();
+  if (current !== slug) return;
+  if (d.error) { $("#mdBody").replaceChildren(el("div", { class: "progress" }, el("div", { class: "errbox", text: d.error }))); return; }
+  current_data = d;
+  renderRight();
+  renderReport(d.report);
+}
+let current_data = null;
+
+function showPdf(url, name) {
+  $("#pdfName").textContent = name || "";
+  // Chrome/Firefox PDF viewer: hide the thumbnail sidebar and fit the page width
+  $("#pdfBody").replaceChildren(el("iframe", { class: "pdf", src: url + "#navpanes=0&view=FitH", title: "Original PDF" }));
+}
+
+/* ---------------------------------------------------------------- right pane */
+async function renderRight() {
+  const body = $("#mdBody");
+  if (!current_data) return;
+  if (view === "source") {
+    const t = await (await fetch(`/md/${current_data.slug}`)).text();
+    body.replaceChildren(el("pre", { class: "source", text: t }));
+    return;
+  }
+  if (!current_data.site) {
+    body.replaceChildren(el("div", { class: "progress" }, el("div", { class: "errbox", text: current_data.site_error || "No rendered MyST available" })));
+    return;
+  }
+  body.replaceChildren(renderArticle(current_data.site, current_data.slug));
+  body.scrollTop = 0;
+}
+$("#vRendered").addEventListener("click", () => setView("rendered"));
+$("#vSource").addEventListener("click", () => setView("source"));
+function setView(v) {
+  view = v;
+  $("#vRendered").setAttribute("aria-pressed", String(v === "rendered"));
+  $("#vSource").setAttribute("aria-pressed", String(v === "source"));
+  renderRight();
+}
+
+/* ---- MyST AST (myst build --site) → DOM. Text always goes through text nodes. */
+function safeHref(u) { return /^(https?:|mailto:|#)/i.test(u || "") ? u : null; }
+
+function sanitizeInto(html, target) {
+  // citation-js reference HTML: keep only simple inline markup
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+  const ok = new Set(["I", "B", "EM", "STRONG", "SUP", "SUB", "SPAN", "BR", "A"]);
+  const walk = (src, dst) => {
+    for (const n of src.childNodes) {
+      if (n.nodeType === 3) dst.append(n.textContent);
+      else if (n.nodeType === 1) {
+        if (!ok.has(n.tagName)) { walk(n, dst); continue; }
+        const c = document.createElement(n.tagName.toLowerCase());
+        if (n.tagName === "A") { const h = safeHref(n.getAttribute("href")); if (h) { c.href = h; c.target = "_blank"; c.rel = "noopener"; } }
+        walk(n, c); dst.append(c);
+      }
+    }
+  };
+  walk(doc.body.firstChild, target);
+  return target;
+}
+
+function renderArticle(site, slug) {
+  const fm = site.frontmatter || {};
+  const refs = (site.references && site.references.cite) || { order: [], data: {} };
+  const footnotes = [];
+  const ctx = { slug, refs, footnotes };
+  const art = el("article", { class: "myst" });
+
+  art.append(el("div", { class: "kicker", text: "Preprint · converted with radial" }));
+  art.append(el("h1", { class: "title", text: fm.title || "(untitled)" }));
+  if (fm.subtitle) art.append(el("p", { class: "subtitle", text: fm.subtitle }));
+  const affs = fm.affiliations || [];
+  const affIdx = new Map(affs.map((a, i) => [a.id, i + 1]));
+  if (fm.authors && fm.authors.length) {
+    const by = el("div", { class: "byline" });
+    fm.authors.forEach((a, i) => {
+      if (i) by.append(", ");
+      by.append(a.name);
+      const sups = (a.affiliations || []).map(id => affIdx.get(id)).filter(Boolean);
+      if (sups.length) by.append(el("sup", { text: sups.join(",") }));
+      if (a.orcid) by.append(" ", el("a", { href: `https://orcid.org/${a.orcid}`, target: "_blank", rel: "noopener", title: "ORCID", text: "iD" }));
+      if (a.corresponding) by.append(el("sup", { text: "✉" }));
+    });
+    art.append(by);
+  }
+  if (affs.length) {
+    art.append(el("ul", { class: "affs" }, affs.map((a, i) =>
+      el("li", { text: `${i + 1} ${[a.department, a.name || a.institution, a.city, a.country].filter(Boolean).join(", ")}` }))));
+  }
+  const tags = [...(fm.keywords || [])];
+  if (tags.length || fm.license || fm.date) {
+    const t = el("div", { class: "tags" }, tags.map(k => el("span", { class: "tag", text: k })));
+    if (fm.date) t.append(el("span", { class: "tag", text: fm.date }));
+    const lic = fm.license && (fm.license.content ? fm.license.content.id || fm.license.content.name : fm.license.id);
+    t.append(el("span", { class: "tag", text: lic ? `Licence: ${lic}` : "No licence set" }));
+    art.append(t);
+  }
+  const abs = fm.parts && fm.parts.abstract && fm.parts.abstract.mdast;
+  if (abs) art.append(el("section", { class: "purpose" }, el("h2", { text: "Purpose" }), node(abs, ctx)));
+
+  art.append(node(site.mdast, ctx));
+
+  if (footnotes.length) {
+    art.append(el("section", { class: "fns" }, el("h2", { text: "Footnotes" }),
+      el("ol", {}, footnotes.map(f => el("li", { id: `fn-${f.identifier}`, value: f.enumerator || undefined }, (f.children || []).map(c => node(c, ctx)))))));
+  }
+  if (refs.order && refs.order.length) {
+    const ol = el("ol", { class: "refs" });
+    for (const key of refs.order) {
+      const r = refs.data[key]; if (!r) continue;
+      const li = el("li", { id: `ref-${key}`, value: r.enumerator || undefined });
+      sanitizeInto(r.html || key, li);
+      ol.append(li);
+    }
+    art.append(el("h2", { text: "References" }), ol);
+  }
+  return art;
+}
+
+function siteUrl(u, slug) {
+  if (!u) return "";
+  if (/^https?:/i.test(u)) return u;
+  return `/site/${slug}/${u.replace(/^\/+/, "")}`;
+}
+
+function kids(n, ctx) { return (n.children || []).map(c => node(c, ctx)); }
+
+function math(value, display) {
+  const span = el(display ? "div" : "span");
+  if (window.katex) {
+    try { katex.render(value, span, { displayMode: display, throwOnError: false }); return span; } catch (e) { /* fall through */ }
+  }
+  span.textContent = display ? `$$${value}$$` : `$${value}$`;
+  return span;
+}
+
+function citeNum(c, refs) {
+  const d = refs.data[c.label] || {};
+  return c.enumerator || d.enumerator || "?";
+}
+
+function node(n, ctx) {
+  if (!n) return document.createTextNode("");
+  switch (n.type) {
+    case "root": case "block": { const f = document.createDocumentFragment(); f.append(...kids(n, ctx)); return f; }
+    case "text": return document.createTextNode(n.value || "");
+    case "paragraph": return el("p", {}, kids(n, ctx));
+    case "heading": return el("h" + Math.min(Math.max(n.depth || 2, 2), 5), { id: n.html_id }, kids(n, ctx));
+    case "emphasis": return el("em", {}, kids(n, ctx));
+    case "strong": return el("strong", {}, kids(n, ctx));
+    case "underline": return el("u", {}, kids(n, ctx));
+    case "subscript": return el("sub", {}, kids(n, ctx));
+    case "superscript": return el("sup", {}, kids(n, ctx));
+    case "inlineCode": return el("code", { text: n.value });
+    case "code": return el("pre", {}, el("code", { text: n.value }));
+    case "break": return el("br");
+    case "thematicBreak": return el("hr");
+    case "blockquote": return el("blockquote", {}, kids(n, ctx));
+    case "list": return el(n.ordered ? "ol" : "ul", { start: n.ordered && n.start > 1 ? n.start : null }, kids(n, ctx));
+    case "listItem": return el("li", {}, kids(n, ctx));
+    case "link": {
+      const h = safeHref(n.url);
+      return el("a", { href: h, target: h && !h.startsWith("#") ? "_blank" : null, rel: "noopener" }, kids(n, ctx));
+    }
+    case "inlineMath": return math(n.value, false);
+    case "math": {
+      const box = el("div", { class: "math", id: n.html_id || n.identifier }, math(n.value, true));
+      if (n.enumerator) box.append(el("span", { class: "eqn", text: `(${n.enumerator})` }));
+      return box;
+    }
+    case "image": {
+      const img = el("img", { src: siteUrl(n.urlOptimized || n.url, ctx.slug), alt: n.alt || "", loading: "lazy",
+        id: n.html_id || null, class: ctx.inFigure ? null : "block" });
+      if (n.width) img.style.width = n.width;
+      if (n.align === "center" || !ctx.inFigure) img.style.margin = "1em auto";
+      return img;
+    }
+    case "container": {
+      const inner = { ...ctx, inFigure: true };
+      const fig = el("figure", { id: n.html_id || n.identifier });
+      for (const c of n.children || []) {
+        if (c.type === "table") fig.append(el("div", { class: "tblwrap" }, node(c, inner)));
+        else fig.append(node(c, inner));
+      }
+      return fig;
+    }
+    case "caption": return el("figcaption", {}, kids(n, ctx));
+    case "legend": return el("div", { class: "legend" }, kids(n, ctx));
+    case "captionNumber": return el("span", { class: "capnum" }, kids(n, ctx), " ");
+    case "table": return el("table", {}, el("tbody", {}, kids(n, ctx)));
+    case "tableRow": return el("tr", {}, kids(n, ctx));
+    case "tableCell": return el(n.header ? "th" : "td", { colspan: n.colspan > 1 ? n.colspan : null, rowspan: n.rowspan > 1 ? n.rowspan : null }, kids(n, ctx));
+    case "admonition": return el("aside", { class: `adm ${n.kind || "note"}` }, kids(n, ctx));
+    case "admonitionTitle": return el("div", { class: "adm-title" }, kids(n, ctx));
+    case "crossReference": {
+      const label = (n.children && n.children.length) ? kids(n, ctx)
+        : [(n.template || "%s").replace("%s", n.enumerator || "")];
+      return el("a", { class: "xref", href: `#${n.html_id || n.identifier}` }, label);
+    }
+    case "citeGroup": {
+      const cites = (n.children || []).filter(c => c.type === "cite");
+      if (n.kind === "narrative") { const f = document.createDocumentFragment(); f.append(...kids(n, ctx)); return f; }
+      const s = el("span", {}, "[");
+      cites.forEach((c, i) => { if (i) s.append(", "); s.append(el("a", { class: "cite", href: `#ref-${c.label}`, title: c.label, text: citeNum(c, ctx.refs) })); });
+      s.append("]");
+      return s;
+    }
+    case "cite": {
+      const a = el("a", { class: "cite", href: `#ref-${n.label}`, title: n.label, text: `[${citeNum(n, ctx.refs)}]` });
+      if (n.kind === "narrative") return el("span", {}, kids(n, ctx), " ", a);
+      return a;
+    }
+    case "footnoteReference":
+      return el("sup", {}, el("a", { class: "xref", href: `#fn-${n.identifier}`, text: n.enumerator || n.label }));
+    case "footnoteDefinition": ctx.footnotes.push(n); return document.createTextNode("");
+    case "mystTarget": case "comment": case "html": case "mystComment": return document.createTextNode("");
+    case "abbreviation": return el("abbr", { title: n.title }, kids(n, ctx));
+    case "definitionList": return el("dl", {}, kids(n, ctx));
+    case "definitionTerm": return el("dt", {}, kids(n, ctx));
+    case "definitionDescription": return el("dd", {}, kids(n, ctx));
+    default: { const f = document.createDocumentFragment(); f.append(...kids(n, ctx)); return f; }
+  }
+}
+
+/* ---------------------------------------------------------------- fidelity report */
+const LABEL = { ok: "ok", partial: "partial", fail: "fail", "n/a": "n/a", info: "info" };
+const CLS = { ok: "ok", partial: "partial", fail: "fail", "n/a": "na", info: "info" };
+
+function renderReport(rep) {
+  const box = $("#report"); box.replaceChildren(); box.hidden = false;
+  const m = rep.meta || {};
+  const counts = {};
+  for (const e of rep.elements) counts[e.status] = (counts[e.status] || 0) + 1;
+  box.append(el("div", { class: "report-head" },
+    el("h2", { text: "Fidelity report" }),
+    el("div", { class: "bigscore" }, `${Math.round((rep.score || 0) * 100)}`, el("small", { text: " / 100" })),
+    el("div", { class: "tally" }, ["ok", "partial", "fail", "info", "n/a"].filter(s => counts[s]).map(s =>
+      el("span", { class: `chip ${CLS[s]}`, text: `${counts[s]} ${LABEL[s]}` }))),
+    el("div", { class: "rmeta", text: `${m.source || ""} · ${m.pages || "?"} pages · GROBID ${m.grobid_version || "?"} · radial ${m.radial_version || ""} · ${m.converted_at || ""} · ${m.options || ""}` })));
+  box.append(el("div", { class: "colhead" }, ["Status", "Element", "In PDF", "In output", "Notes"].map(h => el("span", { text: h }))));
+  const ul = el("ul", { class: "rows" });
+  for (const e of rep.elements) {
+    const cells = [
+      el("span", {}, el("span", { class: `chip ${CLS[e.status] || "na"}`, text: LABEL[e.status] || e.status })),
+      el("span", { class: "name" }, e.details && e.details.length ? el("span", { class: "caret", text: "›" }) : null, e.name),
+      el("span", { class: "col" }, el("span", { class: "k", text: "PDF" }), e.pdf),
+      el("span", { class: "col" }, el("span", { class: "k", text: "Output" }), e.output),
+      el("span", { class: "col notes" }, e.notes || ""),
+    ];
+    if (e.details && e.details.length) {
+      ul.append(el("li", { class: "row" }, el("details", {}, el("summary", {}, cells),
+        el("ul", { class: "det" }, e.details.map(d => el("li", { text: d }))))));
+    } else {
+      ul.append(el("li", { class: "row" }, el("div", { class: "flat" }, cells)));
+    }
+  }
+  box.append(ul);
+  if (rep.warnings && rep.warnings.length) {
+    box.append(el("div", { class: "warnings" }, el("strong", { text: "Converter warnings" }),
+      el("ul", {}, rep.warnings.map(w => el("li", { text: w })))));
+  }
+}
+
+/* ---------------------------------------------------------------- drag & drop + upload */
+const STEPS = [
+  ["upload", "Upload"], ["grobid-check", "Check GROBID"], ["grobid", "GROBID: PDF → TEI"],
+  ["myst", "TEI → MyST, crop figures & equations"], ["validate", "Validate with mystmd"],
+  ["fidelity", "Fidelity checks against the PDF"], ["render", "Render MyST"],
+];
+
+function progressView(file, job) {
+  const order = STEPS.map(s => s[0]);
+  const reached = new Map((job && job.stages || []).map(s => [s.stage, s.t]));
+  reached.set("upload", 0);
+  const curIdx = job ? Math.max(order.indexOf(job.stage), job.stage === "queued" ? 1 : 0) : 0;
+  const elapsed = job ? Math.round((Date.now() / 1000 - job.started)) : 0;
+  const box = el("div", { class: "progress", role: "status", "aria-live": "polite" },
+    el("h3", { text: "Converting…" }),
+    el("p", { class: "sub", text: `${file} · ${elapsed}s · GROBID takes 10–60 s per paper` }),
+    el("ol", { class: "steps" }, STEPS.map(([k, label], i) => {
+      const state = job && job.stage === "done" ? "done" : i < curIdx ? "done" : i === curIdx ? "now" : "";
+      const nxt = STEPS[i + 1] && reached.get(STEPS[i + 1][0]);
+      const dur = state === "done" && reached.has(k) && nxt != null ? `${(nxt - reached.get(k)).toFixed(1)}s` : "";
+      return el("li", { class: state }, el("span", { class: "b", text: state === "done" ? "✓" : "" }), el("span", { text: label }), el("span", { class: "tm", text: dur }));
+    })));
+  if (job && job.error) box.append(el("div", { class: "errbox", text: job.error }));
+  return box;
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { alertPane(`${file.name} is not a PDF`); return; }
+  stopJob();
+  current = null; current_data = null; markCurrent(null);
+  if (blobUrl) URL.revokeObjectURL(blobUrl);
+  blobUrl = URL.createObjectURL(file);
+  showPdf(blobUrl, file.name);                       // pane 1: render immediately
+  $("#mdName").textContent = "";
+  $("#report").hidden = true;
+  $("#mdBody").replaceChildren(progressView(file.name, null));
+  let job;
+  try {
+    const r = await fetch("/api/upload", { method: "POST", body: file, headers: { "Content-Type": "application/pdf", "X-Filename": encodeURIComponent(file.name) } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    job = d.job;
+  } catch (e) { alertPane(`Upload failed: ${e.message}`); return; }
+  const poll = async () => {
+    let j;
+    try { j = await (await fetch(`/api/jobs/${job}`)).json(); } catch (e) { return; }
+    $("#mdBody").replaceChildren(progressView(file.name, j));
+    if (j.stage === "done") { stopJob(); await loadPapers(j.slug); }
+    else if (j.stage === "error") stopJob();
+  };
+  jobTimer = setInterval(poll, 1000); poll();
+}
+function stopJob() { if (jobTimer) { clearInterval(jobTimer); jobTimer = null; } }
+function alertPane(msg) { $("#mdBody").replaceChildren(el("div", { class: "progress" }, el("div", { class: "errbox", text: msg }))); }
+
+$("#picker").addEventListener("change", e => { handleFile(e.target.files[0]); e.target.value = ""; });
+
+// The PDF iframe swallows drag events, so an overlay is raised over pane 1 while a file is dragged.
+let dragDepth = 0;
+const overlay = $("#dropOverlay");
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+window.addEventListener("dragenter", e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; overlay.classList.add("show"); });
+window.addEventListener("dragleave", e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.classList.remove("show"); });
+window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; overlay.classList.remove("show"); });
+overlay.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; overlay.classList.remove("show"); handleFile(e.dataTransfer.files[0]); });
+
+window.addEventListener("load", () => loadPapers());
+</script>
+</body>
+</html>
